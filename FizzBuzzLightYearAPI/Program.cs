@@ -26,7 +26,8 @@ builder.Services.AddScoped<RuleService>();
 builder.Services.AddScoped<RuleRepository>();
 
 builder.Services.AddScoped<GameSessionService>();
-// builder.Services.AddScoped<QuestionService>();
+builder.Services.AddScoped<QuestionService>();
+builder.Services.AddScoped<QuestionRepository>();
 
 
 
