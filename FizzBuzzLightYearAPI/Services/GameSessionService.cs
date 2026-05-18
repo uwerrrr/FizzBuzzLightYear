@@ -1,4 +1,3 @@
-using System.Text;
 using FizzBuzzLightYearAPI.Context;
 using FizzBuzzLightYearAPI.DTOs;
 using FizzBuzzLightYearAPI.DTOs.GameSession;
@@ -13,15 +12,13 @@ public class GameSessionService
 {
     private readonly APIDbContext _context;
     private readonly GameService _gameService;
-    
-    private readonly Random _random = new Random();
-    private const int MIN_NUMBER = 1;
-    private const int MAX_NUMBER = 1000;
+    private readonly QuestionService _questionService;
 
-    public GameSessionService(APIDbContext context, GameService gameService)
+    public GameSessionService(APIDbContext context, GameService gameService, QuestionService questionService)
     {
         _context = context;
         _gameService = gameService;
+        _questionService = questionService;
     }
 
 
@@ -32,6 +29,7 @@ public class GameSessionService
         var newGameSession = new GameSession
         {
             GameId = game.GameId,
+            Game = game,
             StartTime = DateTime.UtcNow,
             DurationSeconds = request.DurationSeconds,
             EndTime = DateTime.UtcNow.AddSeconds(request.DurationSeconds),
@@ -43,7 +41,7 @@ public class GameSessionService
         await _context.SaveChangesAsync();
 
         // Generate first question
-        var firstQuestion = await GenerateQuestionAsync(newGameSession);
+        var firstQuestion = await _questionService.GenerateQuestionAsync(newGameSession);
 
         // TODO: mapper here
         return new GameSessionResponseDTO
@@ -103,7 +101,7 @@ public class GameSessionService
         Question? nextQuestion = null;
         if (DateTime.UtcNow < session.EndTime)
         {
-            nextQuestion = await GenerateQuestionAsync(session);
+            nextQuestion = await _questionService.GenerateQuestionAsync(session);
         }
         else
         {
@@ -162,56 +160,4 @@ public class GameSessionService
         return session;
     }
 
-    
-    private async Task<Question> GenerateQuestionAsync(GameSession session)
-    {
-        
-        // TODO: put this in Question service & repo
-        // get list of used numbers in the game session
-        var usedNumbers = await _context.Questions
-            .Where(q => q.SessionId == session.SessionId)
-            .Select(q => q.Number)
-            .ToListAsync();
-
-        // generate random number
-        var number = _random.Next(MIN_NUMBER, MAX_NUMBER + 1);
-
-        // Continue generating numbers until a unique one is found
-        while (usedNumbers.Contains(number))
-        {
-            number = _random.Next(MIN_NUMBER, MAX_NUMBER + 1);
-        }
-
-        var question = new Question
-        {
-            SessionId = session.SessionId,
-            Number = number,
-            ExpectedAnswer = CalculateAnswer(number, session.Game.Rules),
-            GeneratedAt = DateTime.UtcNow
-        };
-
-        // TODO: put this in repo
-        _context.Questions.Add(question);
-        await _context.SaveChangesAsync();
-
-        return question;
-    }
-    
-    
-    private string CalculateAnswer(int number, List<Rule> rules)
-    {
-        var result = new StringBuilder();
-        var hasMatch = false;
-
-        foreach (var rule in rules.OrderBy(r => r.DivisibleBy))
-        {
-            if (number % rule.DivisibleBy == 0)
-            {
-                result.Append(rule.ReplaceWith);
-                hasMatch = true;
-            }
-        }
-
-        return hasMatch ? result.ToString() : number.ToString();
-    }
 }
